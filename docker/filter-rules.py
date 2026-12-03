@@ -35,11 +35,13 @@ valid bundle). Reports kept/dropped with reason breakdown. Idempotent; reads one
 .yar, writes one filtered .yar.
 
 Usage: filter-rules.py IN.yar OUT.yar
+       filter-rules.py --prune-yaraify-false-positives RULES_DIR
 """
 
 import re
 import sys
 from collections import Counter
+from pathlib import Path
 
 # --- source prefix (rule-name leading TOKEN) → redistribution verdict ----------
 # YARA-Forge prefixes every rule name with its upstream source in CAPS.
@@ -77,6 +79,74 @@ LINUX_ONLY_RE = re.compile(r"(?:^|_)(LINUX|ELF|UNIX|FREEBSD)_", re.IGNORECASE)
 SECTION_MARKER_RE = re.compile(
     r"(meta|strings|condition)(?:\s|//[^\n]*(?:\n|$)|/\*.*?\*/)*:", re.DOTALL
 )
+# Exact names with reproducible benign matches in rules-current v155.
+YARAIFY_FALSE_POSITIVES = {
+    b"DetectEncryptedVariants",
+    b"RANSOMWARE",
+    b"Web_Generic_Binary_URL_Download",
+    b"dependsonpythonailib",
+    b"test_Malaysia",
+    b"test_rule_vldslv",
+}
+# The declaration check ignores comments and literals as whole tokens. YARA
+# uses backslash for division, so a non-comment slash starts a regex literal.
+# Only the directive prefix is special; a bare include can be a rule tag.
+YARA_DECLARATION_TOKENS = re.compile(
+    rb'(?P<opaque>//[^\n]*|/\*[\s\S]*?\*/|"(?:[^"\\\n]|\\[^\n])*"|'
+    rb'/(?![/*])(?:[^/\\\n]|\\[^\n])*/)'
+    rb'|(?P<include>include[ \t]+")|(?P<identifier>[A-Za-z_][A-Za-z0-9_]*)|(?P<symbol>\S)'
+)
+
+
+def yara_declaration_names(text):
+    """Return file-local rule names when the declaration layout is unambiguous."""
+    names = []
+    depth = 0
+    expecting_name = False
+    for match in YARA_DECLARATION_TOKENS.finditer(text):
+        if match.lastgroup == "opaque":
+            continue
+        if match.lastgroup == "include":
+            return []
+        lexeme = match.group()
+        if expecting_name:
+            if match.lastgroup != "identifier":
+                return []
+            names.append(lexeme)
+            expecting_name = False
+        elif lexeme in (b'"', b'/'):
+            return []
+        elif lexeme == b"{":
+            depth += 1
+        elif lexeme == b"}":
+            depth -= 1
+            if depth < 0:
+                return []
+        elif depth == 0:
+            expecting_name = lexeme == b"rule"
+    return names if depth == 0 and not expecting_name else []
+
+
+def prune_yaraify_false_positives(directory):
+    """Drop confirmed noisy YARAify rules from single-rule files."""
+    dropped = 0
+    for path in sorted(directory.glob("yaraify-*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        names = yara_declaration_names(path.read_bytes())
+        if not any(
+            name in YARAIFY_FALSE_POSITIVES or b"_ForgeAuto_" in name for name in names
+        ):
+            continue
+        if len(names) != 1:
+            print(
+                f"YARAify FP denylist: SKIP {path.name} — declares {len(names)} rules",
+                file=sys.stderr,
+            )
+            continue
+        path.unlink()
+        dropped += 1
+    print(f"YARAify FP denylist: dropped {dropped} yaraify rule(s)")
 
 # --- mail-relevance: KEEP signals (override; the 35-gap + carrier families) ----
 # If a rule matches any KEEP token it is kept even if a soft DROP signal hits
@@ -352,8 +422,16 @@ def verdict(name, tags, lic):
 
 def main():
     if len(sys.argv) != 3:
-        sys.exit("usage: filter-rules.py IN.yar OUT.yar")
+        sys.exit(
+            "usage: filter-rules.py IN.yar OUT.yar or --prune-yaraify-false-positives RULES_DIR"
+        )
     src_path, out_path = sys.argv[1], sys.argv[2]
+    if src_path == "--prune-yaraify-false-positives":
+        rules_dir = Path(out_path)
+        if not rules_dir.is_dir():
+            sys.exit(f"error: rules directory does not exist or is not a directory: {rules_dir}")
+        prune_yaraify_false_positives(rules_dir)
+        return
     with open(src_path, encoding="utf-8", errors="replace") as source:
         text = source.read()
 

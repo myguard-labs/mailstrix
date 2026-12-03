@@ -357,32 +357,18 @@ done
 # daily) is built from Office/PDF boilerplate strings. 8 of 440 hit 38 of 405
 # benign PDF/Office files, including exefilter's clean "Word 2003 normal.doc"
 # (mailstrix#385). The other Marjoriefort rules had 0 benign hits and stay.
-# A name list cannot keep up with a daily generator, so prune the family by
-# rule-name pattern. yaraify ships one rule per file; the bundle guard still
-# refuses any multi-rule file, so a sibling can never be unloaded.
-FP_RULE_FAMILY_DENYLIST="_ForgeAuto_"
-for fam in $FP_RULE_FAMILY_DENYLIST; do
-    fam_dropped=0
-    for f in "$OUT"/yaraify-*; do
-        [ -f "$f" ] || continue
-        grep -qE "^[[:space:]]*(private[[:space:]]+|global[[:space:]]+)*rule[[:space:]]+[A-Za-z0-9_]*${fam}[A-Za-z0-9_]*([[:space:]{:]|\$)" "$f" || continue
-        n="$(grep -cE "^[[:space:]]*(private[[:space:]]+|global[[:space:]]+)*rule[[:space:]]" "$f" 2>/dev/null || echo 0)"
-        if [ "$n" -gt 1 ]; then
-            echo "fetch-rules: WARNING FP-FAMILY denylist: SKIP $(basename "$f") — declares $n rules; not removing the bundle" >&2
-            continue
-        fi
-        rm -f "$f"
-        fam_dropped=$((fam_dropped + 1))
-    done
-    echo "fetch-rules: FP-FAMILY denylist: dropped $fam_dropped yaraify rule(s) matching '$fam'"
-done
+# Prune the generated family and the exact names that matched benign text
+# in rules-current v155 (mailstrix#602), even when the mail profile is off.
+FILTER_PY="$(dirname "$0")/filter-rules.py"
+if [ "${YARAIFY:-1}" = "1" ]; then
+    python3 "$FILTER_PY" --prune-yaraify-false-positives "$OUT"
+fi
 
 # PERF-25 mail-profile post-pass: prune host/runtime-only rules per-rule across
 # EVERY fetched source file (in place). `full` skips this entirely. Runs after the
 # PERF-12 file-level denylist so a removed file isn't filtered needlessly.
 # filter-rules.py is conservative: KEEP-wins + private always kept (see its header).
 if [ "$MAILSTRIX_PROFILE" = "mail" ]; then
-    FILTER_PY="$(dirname "$0")/filter-rules.py"
     if [ -f "$FILTER_PY" ]; then
         echo "fetch-rules: mail profile — filtering fetched rules (filter-rules.py)"
         # Read the file list from a temp file (NOT a pipe): a pipeline runs the
