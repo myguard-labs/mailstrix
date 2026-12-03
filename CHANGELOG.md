@@ -12,6 +12,25 @@ SemVer.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-03
+
+### Security
+
+- Updated the Go toolchain and build image to 1.26.11, Brotli to 1.2.7,
+  and `klauspost/compress` to 1.20.2. Refreshed the pinned Debian 13
+  distroless image used by the runtime and rule verifier (#605).
+
+### Fixed
+
+- Rule bundle builds exclude six YARAify rules that gave false positives on
+  benign text. The filter also preserves the existing `_ForgeAuto_` exclusion
+  and keeps files that contain multiple rules (#604).
+
+### Documentation
+
+- The README explains how to suppress a noisy rule by name, or build and run
+  a custom image without the YARAify feed (#603).
+
 ## [1.3.0] - 2026-10-29
 
 Changes since v1.2.0.
