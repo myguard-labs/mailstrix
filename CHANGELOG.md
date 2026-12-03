@@ -22,9 +22,9 @@ SemVer.
 
 ### Fixed
 
-- Rule bundle builds exclude six YARAify rules that gave false positives on
-  benign text. The filter also preserves the existing `_ForgeAuto_` exclusion
-  and keeps files that contain multiple rules (#604).
+- Rule bundle builds exclude six YARAify rules that matched benign text when
+  each rule appears in a single-rule file. The existing `_ForgeAuto_` exclusion
+  still applies, and files containing multiple rules are preserved (#604).
 
 ### Documentation
 
