@@ -7,7 +7,7 @@
 # rulesets are baked in at build time; a daily rebuild (CACHEBUST) re-pulls the
 # latest. Override YARAFORGE_SET/YARAFORGE_URL / SIGBASE_REF to pin.
 
-ARG GO_VERSION=1.26.10
+ARG GO_VERSION=1.26.11
 ARG YARA_VERSION=4.5.2
 
 # Build speed: every apt install keeps its package lists and downloaded .debs
@@ -79,7 +79,7 @@ FROM scratch AS marker-fixture-export
 COPY --from=marker-fixture /fixture/marker-runtime.zip /marker-runtime.zip
 
 # ---- go build ---------------------------------------------------------------
-FROM golang:${GO_VERSION}-bookworm@sha256:632dff7351799a5a9954a48dc06670ade72ee44e8c351cdc0e5a57af2fea21af AS build
+FROM golang:${GO_VERSION}-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean \
@@ -213,7 +213,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go test -c -trimpath -tags yara_static -o /out/parity.test ./tools/parity \
     && mkdir /out/probe-writable
 
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:f9518b74815721f537a7458cc693b4406208c04fce23bbffab511516117f34fd AS parity-runtime
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS parity-runtime
 COPY --from=parity-build /out/parity /usr/local/bin/parity
 COPY docker/local-rules/ /usr/share/mailstrix/parity-rules/
 USER 65534:65534
@@ -242,7 +242,7 @@ COPY --from=build /usr/local/lib/libyara.a /libyara.a
 
 # Post-publication verifier: no baked rules and no production cache mount.
 # Keep this before final so an untargeted build still produces the service image.
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:f9518b74815721f537a7458cc693b4406208c04fce23bbffab511516117f34fd AS rules-verifier
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS rules-verifier
 COPY --from=build /out/strixd /usr/local/bin/strixd
 ENTRYPOINT ["/usr/local/bin/strixd", "fetch-rules", "-verify-only"]
 
@@ -276,7 +276,7 @@ ARG MAILSTRIX_PROFILE=mail
 ARG YARAFORGE_SET=full
 # Legacy alias: YARAFORGE_FILTER=0 forces the `full` profile (back-compat).
 ARG YARAFORGE_FILTER=1
-ARG YARAFORGE_URL=
+ARG YARAFORGE_URL=""
 ARG SIGBASE_REF=master
 ARG ANYRUN_REF=main
 ARG ANYRUN=1
@@ -289,7 +289,7 @@ ARG INQUEST=1
 ARG CAPE=1
 ARG CAPE_REF=master
 ARG YARAIFY=1
-ARG YARAIFY_URL=
+ARG YARAIFY_URL=""
 RUN LOCAL_ONLY="${LOCAL_ONLY}" MAILSTRIX_PROFILE="${MAILSTRIX_PROFILE}" \
         YARAFORGE_SET="${YARAFORGE_SET}" YARAFORGE_FILTER="${YARAFORGE_FILTER}" YARAFORGE_URL="${YARAFORGE_URL}" SIGBASE_REF="${SIGBASE_REF}" \
         ANYRUN="${ANYRUN}" ANYRUN_REF="${ANYRUN_REF}" \
@@ -319,7 +319,7 @@ RUN /usr/local/bin/compile-rules.sh /rules/src /rules/compiled.yac \
     && python3 /usr/local/bin/build-marker-artifact.py /rules \
     && rm -rf /rules/src /rules/local-src \
     && install -d -o 65532 -g 65532 /var/cache/mailstrix \
-    && yarac --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 > /rules/libyara.version
+    && yarac --version 2>/dev/null | grep -oE "[0-9]+[.][0-9]+[.][0-9]+" | head -1 > /rules/libyara.version
 
 # ---- rules export (for the home rule-generation cron; not a runtime image) --
 # `docker buildx build --target rules-export --output type=local,dest=out .`
@@ -335,7 +335,7 @@ FROM scratch AS rules-export
 COPY --from=rules-export-inputs /rules-export/ /
 
 # ---- final (distroless, nonroot) -------------------------------------------
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:f9518b74815721f537a7458cc693b4406208c04fce23bbffab511516117f34fd AS final
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS final
 COPY --from=build /out/strixd /usr/local/bin/strixd
 # strix-scan (the lean CGO-free HTTP client) ships in PATH too, so the same image
 # can both SERVE (strixd) and be a labelling client via `docker exec <ctr>

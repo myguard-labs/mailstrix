@@ -36,10 +36,10 @@ IMAGE_PINS = {
         "ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32"
     ),
     "gcr.io/distroless/base-debian13:nonroot": (
-        "f9518b74815721f537a7458cc693b4406208c04fce23bbffab511516117f34fd"
+        "7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864"
     ),
-    "golang:1.26.10-bookworm": (
-        "632dff7351799a5a9954a48dc06670ade72ee44e8c351cdc0e5a57af2fea21af"
+    "golang:1.26.11-bookworm": (
+        "ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52"
     ),
 }
 
@@ -1010,9 +1010,9 @@ class PinFixtures(unittest.TestCase):
         )
 
     def test_known_image_label_matches_reviewed_digest(self) -> None:
-        digest = IMAGE_PINS["golang:1.26.10-bookworm"]
+        digest = IMAGE_PINS["golang:1.26.11-bookworm"]
         recipe = (
-            "ARG GO_VERSION=1.26.10\n"
+            "ARG GO_VERSION=1.26.11\n"
             f"FROM golang:${{GO_VERSION}}-bookworm@sha256:{digest}\n"
         )
         self.assertEqual([], docker_errors(recipe))
@@ -1032,16 +1032,16 @@ class PinFixtures(unittest.TestCase):
             self.assertEqual([], docker_errors(candidate))
         self.assertIn(
             "label has no reviewed digest",
-            docker_errors(recipe.replace("1.26.10", "9.99.99"))[0],
+            docker_errors(recipe.replace("1.26.11", "9.99.99"))[0],
         )
         self.assertIn(
             "label has no reviewed digest",
-            docker_errors(qualified[0].replace("1.26.10", "9.99.99"))[0],
+            docker_errors(qualified[0].replace("1.26.11", "9.99.99"))[0],
         )
         for candidate in qualified[1:]:
             self.assertIn(
                 "label has no reviewed digest",
-                docker_errors(candidate.replace("1.26.10", "9.99.99"))[0],
+                docker_errors(candidate.replace("1.26.11", "9.99.99"))[0],
             )
         self.assertIn(
             "label/digest pair",
@@ -1052,7 +1052,7 @@ class PinFixtures(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         image = (
             "gcr.io/distroless/base-debian13:nonroot@sha256:"
-            "f9518b74815721f537a7458cc693b4406208c04fce23bbffab511516117f34fd"
+            "7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864"
         )
         expected_stages = {
             "docker/Dockerfile": {"parity-runtime", "rules-verifier", "final"},
