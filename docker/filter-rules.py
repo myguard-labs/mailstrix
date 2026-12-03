@@ -90,10 +90,11 @@ YARAIFY_FALSE_POSITIVES = {
 }
 # The declaration check ignores comments and literals as whole tokens. YARA
 # uses backslash for division, so a non-comment slash starts a regex literal.
+# Only the directive prefix is special; a bare include can be a rule tag.
 YARA_DECLARATION_TOKENS = re.compile(
     rb'(?P<opaque>//[^\n]*|/\*[\s\S]*?\*/|"(?:[^"\\\n]|\\[^\n])*"|'
     rb'/(?![/*])(?:[^/\\\n]|\\[^\n])*/)'
-    rb'|(?P<identifier>[A-Za-z_][A-Za-z0-9_]*)|(?P<symbol>\S)'
+    rb'|(?P<include>include[ \t]+")|(?P<identifier>[A-Za-z_][A-Za-z0-9_]*)|(?P<symbol>\S)'
 )
 
 
@@ -105,6 +106,8 @@ def yara_declaration_names(text):
     for match in YARA_DECLARATION_TOKENS.finditer(text):
         if match.lastgroup == "opaque":
             continue
+        if match.lastgroup == "include":
+            return []
         lexeme = match.group()
         if expecting_name:
             if match.lastgroup != "identifier":
@@ -120,8 +123,6 @@ def yara_declaration_names(text):
             if depth < 0:
                 return []
         elif depth == 0:
-            if lexeme == b"include":
-                return []
             expecting_name = lexeme == b"rule"
     return names if depth == 0 and not expecting_name else []
 
@@ -426,7 +427,10 @@ def main():
         )
     src_path, out_path = sys.argv[1], sys.argv[2]
     if src_path == "--prune-yaraify-false-positives":
-        prune_yaraify_false_positives(Path(out_path))
+        rules_dir = Path(out_path)
+        if not rules_dir.is_dir():
+            sys.exit(f"error: rules directory does not exist or is not a directory: {rules_dir}")
+        prune_yaraify_false_positives(rules_dir)
         return
     with open(src_path, encoding="utf-8", errors="replace") as source:
         text = source.read()

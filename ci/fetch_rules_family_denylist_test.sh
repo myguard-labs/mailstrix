@@ -33,6 +33,7 @@ rule Some_Rule > "$d/yaraify-mentions.yar"; printf '// MULTI_Malware_Unknown_For
 rule MULTI_Malware_Unknown_ForgeAuto_ffff0000_Extrait > "$d/yaraforge-core.yar"
 { rule MULTI_Malware_Unknown_ForgeAuto_bundled; rule Innocent_Sibling; } > "$d/yaraify-bundle.yar"
 printf 'rule RANSOMWARE {\nmeta:\n    description = "This rule is too broad."\ncondition: true }\n' > "$d/yaraify-renamed.yar"
+printf 'rule RANSOMWARE : include { condition: true }\n' > "$d/yaraify-include-tag.yar"
 printf 'rule\n/* Description of the rule. */\nDetectEncryptedVariants { condition: true }\n' > "$d/yaraify-DetectEncryptedVariants.yar"
 rule RANSOMWARE_Example > "$d/yaraify-RANSOMWARE.yar"
 rule DetectEncryptedVariants > "$d/other-source-DetectEncryptedVariants.yar"
@@ -86,6 +87,8 @@ expect "bundle skip is reported" "bundle skip not reported" \
     grep -q 'SKIP yaraify-bundle.yar' "$tmp/log"
 expect "RANSOMWARE rule pruned by declaration" "RANSOMWARE rule survived" \
     test ! -e "$d/yaraify-renamed.yar"
+expect "RANSOMWARE rule with include tag pruned" "RANSOMWARE rule with include tag survived" \
+    test ! -e "$d/yaraify-include-tag.yar"
 expect "DetectEncryptedVariants rule pruned" "DetectEncryptedVariants rule survived" \
     test ! -e "$d/yaraify-DetectEncryptedVariants.yar"
 expect "similar rule name kept despite filename" "similar rule name wrongly pruned" \
@@ -110,13 +113,29 @@ expect "unlisted test rule kept" "unlisted test rule wrongly pruned" \
 expect "contextual process rule kept" "contextual process rule wrongly pruned" \
     test -e "$d/yaraify-Suspicious_Process.yar"
 expect "drop count reported" "drop count wrong: $(cat "$tmp/log")" \
-    grep -q "dropped 8 yaraify rule(s)" "$tmp/log"
+    grep -q "dropped 9 yaraify rule(s)" "$tmp/log"
 
 # Empty output dir: the glob does not match; must not fail.
 e="$tmp/empty"; mkdir -p "$e"
 run_filter "$e" || bad "empty rule dir: filter exited non-zero"
 expect "empty rule dir is a no-op" "empty rule dir failed: $(cat "$tmp/log")" \
     grep -q 'dropped 0 ' "$tmp/log"
+
+# Invalid output paths must fail clearly instead of reporting a successful no-op.
+missing="$tmp/missing"
+if run_filter "$missing"; then
+    bad "missing rule dir unexpectedly succeeded: $(cat "$tmp/log")"
+else
+    expect "missing rule dir reports an error" "missing rule dir error was unclear: $(cat "$tmp/log")" \
+        grep -Fq "$missing" "$tmp/log"
+fi
+file="$tmp/not-a-dir"; : > "$file"
+if run_filter "$file"; then
+    bad "non-directory rule path unexpectedly succeeded: $(cat "$tmp/log")"
+else
+    expect "non-directory rule path reports an error" "non-directory error was unclear: $(cat "$tmp/log")" \
+        grep -Fq "$file" "$tmp/log"
+fi
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo "ALL OK"
