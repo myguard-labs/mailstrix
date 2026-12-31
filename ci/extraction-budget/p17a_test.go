@@ -126,9 +126,9 @@ func TestP17aGenerationIdentity(t *testing.T) {
 		return s
 	}
 	defaulted := newScanner(0, 1)
-	explicitDefault := newScanner(extract.DefaultRetainedBytesLimit, 10)
+	explicitDefault := newScanner(extract.DefaultRetainedBytesLimit, 1)
 	minimum := newScanner(1024, 1)
-	maximum := newScanner(134217728, 10)
+	maximum := newScanner(134217728, 1)
 	immutableConfig := &ms.Config{RulesDir: dir, ExtractionRetainedBytes: 4096, EffortMax: 10}
 	immutable, err := ms.NewScanner(immutableConfig, func(string, ...any) {})
 	if err != nil {
@@ -155,8 +155,8 @@ func TestP17aGenerationIdentity(t *testing.T) {
 	}() != before {
 		t.Fatal("stable retained-byte policy changed identity across rule reload")
 	}
-	if newScanner(1024, 10).Fingerprint() != minimum.Fingerprint() {
-		t.Fatal("effort level changed retained-byte policy identity")
+	if newScanner(1024, 10).Fingerprint() == minimum.Fingerprint() {
+		t.Fatal("different effort ceilings shared one generation fingerprint")
 	}
 	if !strings.HasSuffix(extract.Version, "+retainedlimit+xxh3key") {
 		t.Fatalf("extract.Version lacks ordered P17a invalidation token: %q", extract.Version)

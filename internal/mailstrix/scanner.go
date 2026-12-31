@@ -1033,6 +1033,8 @@ func (s *Scanner) trimNativeHeap() {
 // use for scoring/blocking decisions. The verdict cache stores full Match values
 // including Meta, and Redis L2 survives restarts, so scanners with different
 // allowlist/canary policy must not share cached response metadata.
+// The effective effort ceiling is folded into the same policy hash. The
+// per-request level in ScanMeta identifies a profile only within that ceiling.
 func (s *Scanner) Fingerprint() string {
 	s.generationMu.RLock()
 	defer s.generationMu.RUnlock()
@@ -1064,6 +1066,7 @@ func (s *Scanner) policyFingerprint() string {
 
 func (s *Scanner) scoringPolicyHash() string {
 	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "effort_max=%d\n", max(1, s.effortMax))
 	_, _ = fmt.Fprintf(h, "extraction_retained_bytes=%d\n", validatedExtractionRetainedBytes(s.extractionRetainedBytes))
 	if s.canary {
 		_, _ = h.Write([]byte("canary=1\n"))
