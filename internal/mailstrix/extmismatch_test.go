@@ -133,6 +133,37 @@ func TestExtMismatchRealExtract(t *testing.T) {
 	}
 }
 
+// TestExtMismatchNestedOuterType verifies that nested flags remain visible but
+// do not classify the outer filename.
+func TestExtMismatchNestedOuterType(t *testing.T) {
+	rtf := []byte("{\\rtf1\\ansi ordinary text}")
+	lnk := make([]byte, 76)
+	copy(lnk, []byte{0x4c, 0, 0, 0, 1, 0x14, 2, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46})
+	cases := []struct {
+		name           string
+		body           []byte
+		ext, top, want string
+		rtf, lnk       bool
+	}{
+		{"nested RTF", testTNEF(rtf), ".dat", extract.TopTypeTNEF, "", true, false},
+		{"nested LNK", testTNEF(lnk), ".dat", extract.TopTypeTNEF, "", false, true},
+		{"bare TNEF", testTNEF(nil), ".dat", extract.TopTypeTNEF, "", false, false},
+		{"standalone RTF", rtf, ".dat", extract.TopTypeRTF, "rtf:dat", true, false},
+		{"wrong TNEF extension", testTNEF(rtf), ".txt", extract.TopTypeTNEF, "office-doc:txt", true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res := extract.Extract(c.body, time.Now().Add(5*time.Second))
+			if res.TopType != c.top || res.IsRTF != c.rtf || res.IsLNK != c.lnk {
+				t.Fatalf("classification: top=%q RTF=%v LNK=%v", res.TopType, res.IsRTF, res.IsLNK)
+			}
+			if got := extMismatch(res, c.ext); got != c.want {
+				t.Fatalf("outer rename: got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // testTNEF builds a minimal winmail.dat with one attachment (mirrors the
 // extract package's buildTNEF test helper).
 func testTNEF(payload []byte) []byte {
