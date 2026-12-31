@@ -581,6 +581,77 @@ func TestFingerprintChangeInvalidatesCache(t *testing.T) {
 	}
 }
 
+func TestVerdictCacheSeparatesEffortCeilings(t *testing.T) {
+	rules := writeRules(t, `rule PDFEmbeddedFile { strings: $marker = "PDF-EMBEDDEDFILE" condition: $marker }`)
+	// The body contains a structural name but no executable content. Only the
+	// full effort profile emits the marker that the test rule matches.
+	const body = "%PDF-1.7\n1 0 obj\n<< /Type /EmbeddedFile >>\nendobj\n%%EOF"
+	headers := map[string]string{
+		"X-MAILSTRIX-Token":    "tok",
+		"X-MAILSTRIX-Effort":   "1",
+		"X-MAILSTRIX-Filename": base64.StdEncoding.EncodeToString([]byte("sample.pdf")),
+	}
+
+	for _, tc := range []struct {
+		name          string
+		first, second int
+		shareVerdict  bool
+	}{
+		{name: "shallow_first", first: 10, second: 1},
+		{name: "full_first", first: 1, second: 10},
+		{name: "equivalent_ceilings", first: 10, second: 0, shareVerdict: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := newLRU(t, time.Minute, 16)
+			newReplica := func(ceiling int) *Server {
+				t.Helper()
+				cfg := &Config{Token: "tok", RulesDir: rules, EffortMax: ceiling, ScanTimeout: loadInsensitiveScanTimeout}
+				cfg.sanitize()
+				scanner, err := NewScanner(cfg, t.Logf)
+				if err != nil {
+					t.Fatalf("NewScanner: %v", err)
+				}
+				t.Cleanup(scanner.Close)
+				s := NewServer(cfg, scanner)
+				s.cache = cache
+				return s
+			}
+			check := func(s *Server, wantCache string) {
+				t.Helper()
+				w := post(s, body, headers)
+				var resp scanResponse
+				if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+					t.Fatalf("decode response: %v", err)
+				}
+				if w.Code != http.StatusOK || resp.Degraded != "" {
+					t.Fatalf("scan returned HTTP %d: %s", w.Code, w.Body)
+				}
+				wantRules := "[]"
+				if s.cfg.EffortMax == 1 {
+					wantRules = "[PDFEmbeddedFile]"
+				}
+				hit := w.Header().Get("X-MAILSTRIX-Cache")
+				if got := ruleNames(resp.Matches); got != wantRules {
+					t.Fatalf("effort 1, ceiling %d: got rules %s (cache %q), want %s", s.cfg.EffortMax, got, hit, wantRules)
+				}
+				if hit != wantCache {
+					t.Fatalf("effort 1, ceiling %d: cache %q, want %q", s.cfg.EffortMax, hit, wantCache)
+				}
+			}
+
+			first, second := newReplica(tc.first), newReplica(tc.second)
+			check(first, "")
+			secondCache := ""
+			if tc.shareVerdict {
+				secondCache = "hit"
+			}
+			check(second, secondCache)
+			check(first, "hit")
+			check(second, "hit")
+		})
+	}
+}
+
 // The X-MAILSTRIX-Filename header (base64) must be decoded, normalized, and handed to
 // the engine as ScanMeta so name-keyed YARA rules can fire.
 func TestScanFilenameHeaderPlumbing(t *testing.T) {
