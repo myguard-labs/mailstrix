@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strings"
 	"time"
 	"unsafe"
 
@@ -163,6 +162,10 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	measuredBytes, measuredManifest := measuredCorpusManifest(records, uncached)
+	if measuredBytes != corpusBytes || measuredManifest != manifestHash || len(records)+len(uncached) != len(paths) {
+		return fmt.Errorf("corpus changed during measurement")
+	}
 
 	r := report{
 		Schema: "mailstrix-cache-distribution-v1", CreatedUTC: time.Now().UTC().Format(time.RFC3339),
@@ -199,6 +202,10 @@ func measurePaths(server http.Handler, corpus string, paths []string) ([]record,
 	records := make([]record, 0, len(paths))
 	uncached := make([]uncachedRecord, 0)
 	for _, path := range paths {
+		rel, err := filepath.Rel(corpus, path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("relative path %s: %w", path, err)
+		}
 		// The operator explicitly supplies the offline corpus root; every path was
 		// enumerated beneath it by corpusManifest immediately before this read.
 		body, err := os.ReadFile(path) // #nosec G304 -- intentional operator-selected corpus
@@ -207,29 +214,29 @@ func measurePaths(server http.Handler, corpus string, paths []string) ([]record,
 		}
 		first, firstStatus, err := request(server, body, filepath.Base(path))
 		if err != nil {
-			uncached = append(uncached, makeUncachedRecord(strings.TrimPrefix(path, filepath.Clean(corpus)+string(os.PathSeparator)), body, "first scan: "+err.Error()))
+			uncached = append(uncached, makeUncachedRecord(rel, body, "first scan: "+err.Error()))
 			continue
 		}
 		if first.Degraded != "" {
-			uncached = append(uncached, makeUncachedRecord(strings.TrimPrefix(path, filepath.Clean(corpus)+string(os.PathSeparator)), body, "first scan degraded: "+first.Degraded))
+			uncached = append(uncached, makeUncachedRecord(rel, body, "first scan degraded: "+first.Degraded))
 			continue
 		}
 		second, secondStatus, err := request(server, body, filepath.Base(path))
 		if err != nil {
-			uncached = append(uncached, makeUncachedRecord(strings.TrimPrefix(path, filepath.Clean(corpus)+string(os.PathSeparator)), body, "second scan: "+err.Error()))
+			uncached = append(uncached, makeUncachedRecord(rel, body, "second scan: "+err.Error()))
 			continue
 		}
 		if second.Degraded != "" || secondStatus != "hit" {
-			uncached = append(uncached, makeUncachedRecord(strings.TrimPrefix(path, filepath.Clean(corpus)+string(os.PathSeparator)), body, fmt.Sprintf("second scan status=%q degraded=%q", secondStatus, second.Degraded)))
+			uncached = append(uncached, makeUncachedRecord(rel, body, fmt.Sprintf("second scan status=%q degraded=%q", secondStatus, second.Degraded)))
 			continue
 		}
 		firstJSON, _ := json.Marshal(first.Matches)
 		secondJSON, _ := json.Marshal(second.Matches)
 		if !bytes.Equal(firstJSON, secondJSON) {
-			uncached = append(uncached, makeUncachedRecord(strings.TrimPrefix(path, filepath.Clean(corpus)+string(os.PathSeparator)), body, "cache hit changed matches"))
+			uncached = append(uncached, makeUncachedRecord(rel, body, "cache hit changed matches"))
 			continue
 		}
-		records = append(records, makeRecord(strings.TrimPrefix(path, filepath.Clean(corpus)+string(os.PathSeparator)), body, first.Matches, firstStatus, secondStatus))
+		records = append(records, makeRecord(rel, body, first.Matches, firstStatus, secondStatus))
 	}
 	return records, uncached, nil
 }
@@ -358,6 +365,34 @@ func corpusManifest(root string) ([]string, int64, string, error) {
 		fmt.Fprintf(h, "%s  %d  %s\n", digest, size, filepath.ToSlash(rel))
 	}
 	return paths, bytesTotal, hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// measuredCorpusManifest uses the exact bodies sent to the scanner, including
+// inputs that could not be cached. Sort the two outcome groups back into the
+// same path order used by corpusManifest.
+func measuredCorpusManifest(records []record, uncached []uncachedRecord) (int64, string) {
+	type identity struct {
+		path, digest string
+		size         int
+	}
+	identities := make([]identity, 0, len(records)+len(uncached))
+	for _, r := range records {
+		identities = append(identities, identity{r.Path, r.SHA256, r.InputBytes})
+	}
+	for _, r := range uncached {
+		identities = append(identities, identity{r.Path, r.SHA256, r.InputBytes})
+	}
+	sort.Slice(identities, func(i, j int) bool {
+		return filepath.FromSlash(identities[i].path) < filepath.FromSlash(identities[j].path)
+	})
+	h := sha256.New()
+	var total int64
+	for _, item := range identities {
+		total += int64(item.size)
+		// hash.Hash.Write never returns an error.
+		_, _ = fmt.Fprintf(h, "%s  %d  %s\n", item.digest, item.size, item.path)
+	}
+	return total, hex.EncodeToString(h.Sum(nil))
 }
 
 func hashFile(path string) (string, int64, error) {
