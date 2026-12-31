@@ -12,8 +12,8 @@ leg checks the compiler execution log before comparing archives. Ordinary
 builds leave that proof argument unset, retaining normal ccache behavior;
 `CCACHE_DISABLE=0` is not a valid false default for ccache's environment flags.
 
-The input sources were checked on 2026-09-05. The distroless runtime index
-was checked on 2026-12-03. The Go 1.26.12 index was checked on 2026-12-31.
+The input sources were checked on 2026-09-05. The distroless runtime and
+Go 1.26.12 indexes were checked on 2026-12-31.
 
 - Debian and Go: the official `library/debian:bookworm-slim` and
   `library/golang:1.26.12-bookworm` manifests on Docker Hub.

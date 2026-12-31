@@ -36,7 +36,7 @@ IMAGE_PINS = {
         "ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32"
     ),
     "gcr.io/distroless/base-debian13:nonroot": (
-        "7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864"
+        "90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75"
     ),
     "golang:1.26.12-bookworm": (
         "d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0"
@@ -1052,7 +1052,7 @@ class PinFixtures(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         image = (
             "gcr.io/distroless/base-debian13:nonroot@sha256:"
-            "7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864"
+            "90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75"
         )
         expected_stages = {
             "docker/Dockerfile": {"parity-runtime", "rules-verifier", "final"},

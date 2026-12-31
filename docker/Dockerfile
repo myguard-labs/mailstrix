@@ -213,7 +213,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go test -c -trimpath -tags yara_static -o /out/parity.test ./tools/parity \
     && mkdir /out/probe-writable
 
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS parity-runtime
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS parity-runtime
 COPY --from=parity-build /out/parity /usr/local/bin/parity
 COPY docker/local-rules/ /usr/share/mailstrix/parity-rules/
 USER 65534:65534
@@ -242,7 +242,7 @@ COPY --from=build /usr/local/lib/libyara.a /libyara.a
 
 # Post-publication verifier: no baked rules and no production cache mount.
 # Keep this before final so an untargeted build still produces the service image.
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS rules-verifier
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS rules-verifier
 COPY --from=build /out/strixd /usr/local/bin/strixd
 ENTRYPOINT ["/usr/local/bin/strixd", "fetch-rules", "-verify-only"]
 
@@ -335,7 +335,7 @@ FROM scratch AS rules-export
 COPY --from=rules-export-inputs /rules-export/ /
 
 # ---- final (distroless, nonroot) -------------------------------------------
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS final
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS final
 COPY --from=build /out/strixd /usr/local/bin/strixd
 # strix-scan (the lean CGO-free HTTP client) ships in PATH too, so the same image
 # can both SERVE (strixd) and be a labelling client via `docker exec <ctr>
