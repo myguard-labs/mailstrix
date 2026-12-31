@@ -49,10 +49,10 @@ func extMismatch(res extract.Result, ext string) string {
 	ext = strings.ToLower(ext)
 
 	// actualType + its legitimate extensions. Picked in priority order: the most
-	// specific recovered type wins. A type with no benign-coat risk (PDF, plain
+	// specific recovered outer type wins. A type with no benign-coat risk (PDF, plain
 	// archive named .zip) is omitted.
 	switch {
-	case res.IsRTF:
+	case res.IsRTF && outerType(res, extract.TopTypeRTF):
 		// RTF is text-ish but a renamed .rtf dropper (objupdate/objdata) is common.
 		if ext == ".rtf" || ext == ".doc" {
 			return ""
@@ -60,28 +60,28 @@ func extMismatch(res extract.Result, ext string) string {
 		if _, benign := benignExts[ext]; benign {
 			return "rtf:" + claimed(ext)
 		}
-	case res.IsMSI:
+	case res.IsMSI && outerType(res, extract.TopTypeOLE):
 		if ext == ".msi" || ext == ".msp" {
 			return ""
 		}
 		if _, benign := benignExts[ext]; benign {
 			return "msi:" + claimed(ext)
 		}
-	case res.IsLNK:
+	case res.IsLNK && outerType(res, extract.TopTypeLNK):
 		if ext == ".lnk" {
 			return ""
 		}
 		if _, benign := benignExts[ext]; benign {
 			return "lnk:" + claimed(ext)
 		}
-	case res.IsOneNote:
+	case res.IsOneNote && outerType(res, extract.TopTypeOneNote):
 		if ext == ".one" || ext == ".onepkg" {
 			return ""
 		}
 		if _, benign := benignExts[ext]; benign {
 			return "onenote:" + claimed(ext)
 		}
-	case res.IsOLEPackage:
+	case res.IsOLEPackage && outerType(res, extract.TopTypeOLE):
 		// Embedded OLE Package (often wraps an exe/script). Any benign coat is bad.
 		if _, benign := benignExts[ext]; benign {
 			return "ole-package:" + claimed(ext)
@@ -105,6 +105,12 @@ func extMismatch(res extract.Result, ext string) string {
 		}
 	}
 	return ""
+}
+
+// Aggregate flags include nested members; only classify the outer type when
+// available. Empty TopType retains compatibility with callers supplying flags.
+func outerType(res extract.Result, typ string) bool {
+	return res.TopType == "" || res.TopType == typ
 }
 
 // topTypeOwnExt maps a top-level extract type to the benignExts entry that

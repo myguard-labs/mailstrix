@@ -44,21 +44,21 @@ def assert_native_arch_job(case, job, runs_on=NATIVE_RUNS_ON):
 class DockerGateTimeoutContract(unittest.TestCase):
     """The authoritative docker job must keep headroom over measured runtimes."""
 
-    SLOWEST_MEASURED_SUCCESS_MINUTES = 42.04  # ci + nightly runs, 2026-10
+    OBSERVED_RUNTIME_LOWER_BOUND_MINUTES = 60  # dependency-wide run canceled at cap
     MIN_HEADROOM = 1.4
 
     def assert_headroom(self, source):
         job = yaml.safe_load(source)["jobs"]["docker"]
         self.assertGreaterEqual(
             job["timeout-minutes"],
-            self.SLOWEST_MEASURED_SUCCESS_MINUTES * self.MIN_HEADROOM,
+            self.OBSERVED_RUNTIME_LOWER_BOUND_MINUTES * self.MIN_HEADROOM,
         )
 
     def test_shipped_docker_timeout_has_headroom(self):
         self.assert_headroom(WORKFLOW.read_text())
 
     def test_old_cap_and_malformed_values_fail(self):
-        for value in (45, 30, 0):
+        for value in (60, 45, 30, 0):
             with self.subTest(value=value):
                 workflow = yaml.safe_load(WORKFLOW.read_text())
                 workflow["jobs"]["docker"]["timeout-minutes"] = value
@@ -73,7 +73,7 @@ class DockerGateTimeoutContract(unittest.TestCase):
 class ChangesJobTimeoutContract(unittest.TestCase):
     """The planner and containerized contract fixtures must both reach completion."""
 
-    MINIMUM_MINUTES = 10
+    MINIMUM_MINUTES = 20
 
     def assert_headroom(self, source):
         job = yaml.safe_load(source)["jobs"]["changes"]
@@ -83,10 +83,13 @@ class ChangesJobTimeoutContract(unittest.TestCase):
         self.assert_headroom(WORKFLOW.read_text())
 
     def test_old_cap_and_missing_timeout_fail(self):
+        for value in (10, 5):
+            with self.subTest(value=value):
+                workflow = yaml.safe_load(WORKFLOW.read_text())
+                workflow["jobs"]["changes"]["timeout-minutes"] = value
+                with self.assertRaises(AssertionError):
+                    self.assert_headroom(yaml.safe_dump(workflow))
         workflow = yaml.safe_load(WORKFLOW.read_text())
-        workflow["jobs"]["changes"]["timeout-minutes"] = 5
-        with self.assertRaises(AssertionError):
-            self.assert_headroom(yaml.safe_dump(workflow))
         del workflow["jobs"]["changes"]["timeout-minutes"]
         with self.assertRaises(KeyError):
             self.assert_headroom(yaml.safe_dump(workflow))

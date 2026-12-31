@@ -221,6 +221,84 @@ func TestCorpusManifestIsRecursiveStableAndContentBound(t *testing.T) {
 	}
 }
 
+func TestMeasuredCorpusManifestIncludesUncachedRecursiveInputs(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "nested"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"a": "uncached", "nested/b": "cached"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths, size, manifest, err := corpusManifest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength == int64(len("uncached")) {
+			http.Error(w, "uncached", http.StatusBadRequest)
+			return
+		}
+		calls++
+		if calls == 2 {
+			w.Header().Set("X-MAILSTRIX-Cache", "hit")
+		}
+		if _, err := w.Write([]byte(`{"matches":[]}`)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	records, uncached, err := measurePaths(handler, root, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotSize, gotManifest := measuredCorpusManifest(records, uncached)
+	if len(records) != 1 || len(uncached) != 1 || gotSize != size || gotManifest != manifest {
+		t.Fatalf("measured corpus: records=%v uncached=%v size=%d/%d manifest=%s/%s", records, uncached, gotSize, size, gotManifest, manifest)
+	}
+}
+
+func TestMeasurePathsRejectsIncompatibleRelativePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sample")
+	if err := os.WriteFile(path, []byte("sample"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls++ })
+	_, want := filepath.Rel("relative-root", path)
+	if want == nil {
+		t.Fatal("fixture paths unexpectedly compatible")
+	}
+	_, _, err := measurePaths(handler, "relative-root", []string{path})
+	if err == nil || !strings.Contains(err.Error(), "relative path "+path+": "+want.Error()) {
+		t.Fatalf("relative path error: got %v, want %v", err, want)
+	}
+	if calls != 0 {
+		t.Fatalf("scanner called %d times for incompatible path", calls)
+	}
+}
+
+func TestMeasurePathsUsesRelativePathForFilesystemRoot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sample")
+	if err := os.WriteFile(path, []byte("sample"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.VolumeName(path) + string(os.PathSeparator)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "uncached", http.StatusBadRequest) })
+	_, uncached, err := measurePaths(handler, root, []string{path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(uncached) != 1 || uncached[0].Path != filepath.ToSlash(rel) {
+		t.Fatalf("root-relative path: %+v, want %q", uncached, filepath.ToSlash(rel))
+	}
+}
+
 func TestCorpusManifestReportsEveryFilesystemFailure(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "sample")
@@ -314,6 +392,43 @@ rule Two { meta: score = 7 strings: $a = "trigger" condition: $a }`
 	}
 	if info, err := os.Stat(outputPath); err != nil || info.Size() == 0 {
 		t.Fatalf("output file: info=%v err=%v", info, err)
+	}
+}
+
+func TestRunRejectsCorpusReplacementAfterEnumeration(t *testing.T) {
+	root := t.TempDir()
+	rulesDir := filepath.Join(root, "rules")
+	corpus := filepath.Join(root, "corpus")
+	if err := os.Mkdir(rulesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(corpus, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rulesDir, "fixture.yar"), []byte("rule Noop { condition: false }"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	compiled := filepath.Join(root, "fixture.yac")
+	compileFixture(t, rulesDir, compiled)
+	path := filepath.Join(corpus, "sample")
+	if err := os.WriteFile(path, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := measureCorpus
+	t.Cleanup(func() { measureCorpus = original })
+	measureCorpus = func(h http.Handler, root string, paths []string) ([]record, []uncachedRecord, error) {
+		if err := os.WriteFile(path, []byte("after!"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return original(h, root, paths)
+	}
+	var output bytes.Buffer
+	err := run([]string{"-rules", compiled, "-corpus", corpus, "-source-commit", "fixture", "-libyara-version", "test"}, &output)
+	if err == nil || !strings.Contains(err.Error(), "corpus changed") {
+		t.Fatalf("same-length replacement: error=%v, want corpus changed", err)
+	}
+	if output.Len() != 0 {
+		t.Fatal("report emitted for changed corpus")
 	}
 }
 

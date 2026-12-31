@@ -33,9 +33,9 @@ permissions:
 jobs:
   changes:
     runs-on: [self-hosted, builder02, docker]
-    # Planner controls took 3.7m on the self-hosted runner before the uncached
-    # contract-fixture image pull; 10m leaves bounded room for both required gates.
-    timeout-minutes: 10
+    # Planner controls passed 363 tests in 421.583s (~7m); the cold pinned-image
+    # pull remained active after 3m and was canceled at the former 10m cap.
+    timeout-minutes: 20
     outputs:
       go: ${{ steps.plan.outputs.go }}
       native: ${{ steps.plan.outputs.native }}
@@ -135,11 +135,9 @@ jobs:
     # A failed/cancelled planner must never turn into successful skipped checks.
     if: ${{ always() }}
     runs-on: [self-hosted, builder02, docker]
-    # Measured docker job wall time (60 ci + 12 nightly runs, 2026-10): successes
-    # median 25.5m, p95 38.8m, max 42.0m; the 2026-10-09 run was cancelled at the
-    # old 45m cap while still healthy. 60m keeps >=40% headroom over the slowest
-    # success without hiding a hang for long.
-    timeout-minutes: 60
+    # Run 52977170111 hit the 60m cap during dependency-wide serial tests.
+    # Allow 90m for those tests and the image checks that follow.
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: write   # buildx GHA layer cache (--cache-to/from type=gha)

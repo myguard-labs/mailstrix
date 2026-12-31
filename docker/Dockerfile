@@ -7,7 +7,7 @@
 # rulesets are baked in at build time; a daily rebuild (CACHEBUST) re-pulls the
 # latest. Override YARAFORGE_SET/YARAFORGE_URL / SIGBASE_REF to pin.
 
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 ARG YARA_VERSION=4.5.2
 
 # Build speed: every apt install keeps its package lists and downloaded .debs
@@ -79,7 +79,7 @@ FROM scratch AS marker-fixture-export
 COPY --from=marker-fixture /fixture/marker-runtime.zip /marker-runtime.zip
 
 # ---- go build ---------------------------------------------------------------
-FROM golang:${GO_VERSION}-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
+FROM golang:${GO_VERSION}-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS build
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean \
@@ -213,7 +213,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go test -c -trimpath -tags yara_static -o /out/parity.test ./tools/parity \
     && mkdir /out/probe-writable
 
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS parity-runtime
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS parity-runtime
 COPY --from=parity-build /out/parity /usr/local/bin/parity
 COPY docker/local-rules/ /usr/share/mailstrix/parity-rules/
 USER 65534:65534
@@ -242,7 +242,7 @@ COPY --from=build /usr/local/lib/libyara.a /libyara.a
 
 # Post-publication verifier: no baked rules and no production cache mount.
 # Keep this before final so an untargeted build still produces the service image.
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS rules-verifier
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS rules-verifier
 COPY --from=build /out/strixd /usr/local/bin/strixd
 ENTRYPOINT ["/usr/local/bin/strixd", "fetch-rules", "-verify-only"]
 
@@ -335,7 +335,7 @@ FROM scratch AS rules-export
 COPY --from=rules-export-inputs /rules-export/ /
 
 # ---- final (distroless, nonroot) -------------------------------------------
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS final
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS final
 COPY --from=build /out/strixd /usr/local/bin/strixd
 # strix-scan (the lean CGO-free HTTP client) ships in PATH too, so the same image
 # can both SERVE (strixd) and be a labelling client via `docker exec <ctr>
