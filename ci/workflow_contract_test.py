@@ -73,7 +73,7 @@ class DockerGateTimeoutContract(unittest.TestCase):
 class ChangesJobTimeoutContract(unittest.TestCase):
     """The planner and containerized contract fixtures must both reach completion."""
 
-    MINIMUM_MINUTES = 10
+    MINIMUM_MINUTES = 20
 
     def assert_headroom(self, source):
         job = yaml.safe_load(source)["jobs"]["changes"]
@@ -83,10 +83,13 @@ class ChangesJobTimeoutContract(unittest.TestCase):
         self.assert_headroom(WORKFLOW.read_text())
 
     def test_old_cap_and_missing_timeout_fail(self):
+        for value in (10, 5):
+            with self.subTest(value=value):
+                workflow = yaml.safe_load(WORKFLOW.read_text())
+                workflow["jobs"]["changes"]["timeout-minutes"] = value
+                with self.assertRaises(AssertionError):
+                    self.assert_headroom(yaml.safe_dump(workflow))
         workflow = yaml.safe_load(WORKFLOW.read_text())
-        workflow["jobs"]["changes"]["timeout-minutes"] = 5
-        with self.assertRaises(AssertionError):
-            self.assert_headroom(yaml.safe_dump(workflow))
         del workflow["jobs"]["changes"]["timeout-minutes"]
         with self.assertRaises(KeyError):
             self.assert_headroom(yaml.safe_dump(workflow))
