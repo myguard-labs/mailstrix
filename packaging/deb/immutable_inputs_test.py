@@ -38,8 +38,8 @@ IMAGE_PINS = {
     "gcr.io/distroless/base-debian13:nonroot": (
         "7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864"
     ),
-    "golang:1.26.11-bookworm": (
-        "ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52"
+    "golang:1.26.12-bookworm": (
+        "d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0"
     ),
 }
 
@@ -1010,9 +1010,9 @@ class PinFixtures(unittest.TestCase):
         )
 
     def test_known_image_label_matches_reviewed_digest(self) -> None:
-        digest = IMAGE_PINS["golang:1.26.11-bookworm"]
+        digest = IMAGE_PINS["golang:1.26.12-bookworm"]
         recipe = (
-            "ARG GO_VERSION=1.26.11\n"
+            "ARG GO_VERSION=1.26.12\n"
             f"FROM golang:${{GO_VERSION}}-bookworm@sha256:{digest}\n"
         )
         self.assertEqual([], docker_errors(recipe))
@@ -1032,16 +1032,16 @@ class PinFixtures(unittest.TestCase):
             self.assertEqual([], docker_errors(candidate))
         self.assertIn(
             "label has no reviewed digest",
-            docker_errors(recipe.replace("1.26.11", "9.99.99"))[0],
+            docker_errors(recipe.replace("1.26.12", "9.99.99"))[0],
         )
         self.assertIn(
             "label has no reviewed digest",
-            docker_errors(qualified[0].replace("1.26.11", "9.99.99"))[0],
+            docker_errors(qualified[0].replace("1.26.12", "9.99.99"))[0],
         )
         for candidate in qualified[1:]:
             self.assertIn(
                 "label has no reviewed digest",
-                docker_errors(candidate.replace("1.26.11", "9.99.99"))[0],
+                docker_errors(candidate.replace("1.26.12", "9.99.99"))[0],
             )
         self.assertIn(
             "label/digest pair",

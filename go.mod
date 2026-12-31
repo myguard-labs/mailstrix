@@ -2,7 +2,7 @@ module github.com/myguard-labs/mailstrix
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/Teamwork/tnef v0.0.0-20200108124832-7deabccfdb32
@@ -15,12 +15,12 @@ require (
 	github.com/saferwall/pe v1.6.5
 	github.com/yeka/zip v0.0.0-20231116150916-03d6312748a9
 	github.com/zeebo/xxh3 v1.1.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.58.0
 	www.velocidex.com/golang/oleparse v0.0.0-20251204214047-2e3e765e26a1
 )
 
-require golang.org/x/net v0.62.0
+require golang.org/x/net v0.64.0
 
 require (
 	github.com/andybalholm/brotli v1.2.7 // indirect
@@ -46,8 +46,8 @@ require (
 	github.com/ulikunitz/xz v0.5.15
 	go.uber.org/atomic v1.11.0 // indirect
 	go4.org v0.0.0-20260112195520-a5071408f32f // indirect
-	golang.org/x/crypto v0.58.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	modernc.org/libc v1.75.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
